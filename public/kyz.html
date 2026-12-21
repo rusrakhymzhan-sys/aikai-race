@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1a1206">
+<title>Қыз қуу</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; background: #1a1206; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  #bg { position: fixed; inset: 0; background: var(--c, #a16207); opacity: .2; z-index: -1; transition: opacity .1s; }
+  header { text-align: center; padding: 16px 16px 6px; }
+  header h1 { margin: 0; font-size: 28px; }
+  .chip { display: inline-block; margin-top: 8px; padding: 6px 14px; border-radius: 999px; background: var(--c, #444); color: #000; font-weight: 800; }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; text-align: center; }
+  .screen { display: none; width: 100%; max-width: 420px; flex-direction: column; align-items: center; gap: 16px; }
+  .screen.on { display: flex; }
+  input { width: 100%; padding: 16px; font-size: 20px; border-radius: 14px; border: 2px solid #3a2a10; background: #261a08; color: #fff; text-align: center; }
+  .pick { display: flex; gap: 12px; width: 100%; }
+  .pick button { flex: 1; padding: 22px 8px; font-size: 22px; font-weight: 900; border: 0; border-radius: 18px; color: #000; }
+  .msg { font-size: 18px; line-height: 1.4; opacity: .9; }
+  .big { font-size: 32px; font-weight: 900; }
+  #countNum { font-size: 130px; font-weight: 900; line-height: 1; }
+  .meter { width: 70vw; max-width: 290px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle, #261a08 55%, transparent 56%), conic-gradient(var(--c, #fc0) calc(var(--lvl, 0) * 1%), #3a2a10 0); }
+  .meter span { font-size: 60px; font-weight: 900; }
+  #shake { font-size: 38px; font-weight: 900; animation: wob .25s infinite alternate; }
+  @keyframes wob { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+  .tap { width: 100%; padding: 18px; font-size: 18px; font-weight: 800; border-radius: 16px; border: 2px dashed var(--c, #fc0); background: transparent; color: #fff; }
+  .err { color: #ff9090; font-size: 15px; }
+  footer { text-align: center; font-size: 13px; opacity: .5; padding: 8px; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<header>
+  <h1>🐎 Қыз қуу</h1>
+  <div id="chip" class="chip" style="display:none"></div>
+</header>
+<main>
+  <section id="sJoin" class="screen on">
+    <input id="name" maxlength="18" placeholder="Атыңыз (міндетті емес)" autocomplete="off">
+    <div class="msg">Командаңызды таңдаңыз:</div>
+    <div class="pick">
+      <button id="b0" style="background:#38bdf8">🤠 Жігіт</button>
+      <button id="b1" style="background:#f472b6">👧 Қыз</button>
+    </div>
+    <div id="err" class="err"></div>
+  </section>
+
+  <section id="sWait" class="screen">
+    <div class="big">Дайынсыз! ✅</div>
+    <div class="msg">Жарыс басталғанда телефонды <b>қатты сілкілеңіз</b>.<br>Қазір сынап көріңіз:</div>
+    <div class="meter"><span id="lvlW">0</span></div>
+    <button class="tap" id="tapW">Сілкіну сезілмесе — осы жерді жылдам басыңыз</button>
+  </section>
+
+  <section id="sCount" class="screen">
+    <div class="msg">Аттарыңызға мініңіздер...</div>
+    <div id="countNum">3</div>
+  </section>
+
+  <section id="sRace" class="screen">
+    <div id="shake">СІЛКІЛЕ! 📳</div>
+    <div class="meter"><span id="lvlR">0</span></div>
+    <div class="msg" id="gap"></div>
+    <button class="tap" id="tapR">немесе осы жерді жылдам басыңыз</button>
+  </section>
+
+  <section id="sDone" class="screen">
+    <div class="big" id="result"></div>
+    <div class="msg" id="resultSub"></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  const SIDES = [{ name: 'Жігіттер', color: '#38bdf8' }, { name: 'Қыздар', color: '#f472b6' }];
+  let side = -1, phase = 'lobby', countdownEnd = 0, skew = 0, level = 0, started = false, S = null;
+
+  let pid = localStorage.getItem('kyz_pid') || '';
+  $('name').value = localStorage.getItem('aikai_name') || '';
+  const socket = io('/kyz', { auth: { role: 'player', pid }, transports: ['websocket', 'polling'] });
+  socket.on('pid', id => { pid = id; localStorage.setItem('kyz_pid', id); socket.auth.pid = id; });
+  socket.on('full', () => { $('err').textContent = 'Кешіріңіз, орын толды.'; });
+  socket.on('connect', () => { $('foot').textContent = ''; if (side >= 0) socket.emit('join', { side, name: $('name').value }); });
+  socket.on('disconnect', () => { $('foot').textContent = 'Байланыс үзілді, қайта қосылуда...'; });
+
+  socket.on('phase', s => {
+    S = s; skew = s.serverNow - Date.now(); phase = s.phase; countdownEnd = s.countdownEnd;
+    if (s.phase === 'finished' && side >= 0) {
+      const win = s.winner === side;
+      $('result').textContent = win ? '🏆 ЖЕҢІС!' : 'Жеңіліс 😅';
+      $('resultSub').textContent = s.reason;
+    }
+    render();
+  });
+  socket.on('race', r => {
+    if (side < 0 || !S) return;
+    const chaser = S.mode === 'jigit' ? 0 : 1;
+    const iChase = side === chaser;
+    $('gap').textContent = iChase ? `Қуып жетуге ${r.gap} қадам қалды!` : `Арадағы қашықтық: ${r.gap} — қашыңыз!`;
+  });
+
+  function render() {
+    if (side < 0) return show('sJoin');
+    if (phase === 'lobby') show('sWait');
+    else if (phase === 'countdown') show('sCount');
+    else if (phase === 'race') show('sRace');
+    else show('sDone');
+  }
+  setInterval(() => {
+    if (phase === 'countdown') {
+      const left = Math.ceil((countdownEnd - (Date.now() + skew)) / 1000);
+      $('countNum').textContent = left > 0 ? left : 'ШАП!';
+    }
+  }, 100);
+
+  async function pick(s) {
+    $('err').textContent = '';
+    localStorage.setItem('aikai_name', $('name').value.trim());
+    // iPhone: қозғалыс сенсорына рұқсат сұрау (батырма басылғанда ғана болады)
+    try {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        const r = await DeviceMotionEvent.requestPermission();
+        if (r !== 'granted') $('err').textContent = 'Қозғалыс сенсорына рұқсат берілмеді — экранды басу арқылы ойнайсыз.';
+      }
+    } catch (e) {}
+    side = s;
+    const c = SIDES[s].color;
+    document.documentElement.style.setProperty('--c', c);
+    $('chip').style.display = 'inline-block';
+    $('chip').textContent = 'Командаңыз: ' + SIDES[s].name;
+    socket.emit('join', { side: s, name: $('name').value.trim() });
+    start();
+    try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
+    render();
+  }
+  $('b0').onclick = () => pick(0);
+  $('b1').onclick = () => pick(1);
+
+  // Сілкіну күшін өлшеу
+  let g = null, target = 0;
+  function onMotion(e) {
+    let x, y, z;
+    if (e.acceleration && e.acceleration.x != null) { x = e.acceleration.x; y = e.acceleration.y; z = e.acceleration.z; }
+    else if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) {
+      const a = e.accelerationIncludingGravity;
+      if (!g) g = { x: a.x, y: a.y, z: a.z };
+      g.x = g.x * 0.9 + a.x * 0.1; g.y = g.y * 0.9 + a.y * 0.1; g.z = g.z * 0.9 + a.z * 0.1;
+      x = a.x - g.x; y = a.y - g.y; z = a.z - g.z;
+    } else return;
+    const mag = Math.sqrt(x * x + y * y + z * z);
+    const v = Math.min(100, mag / 18 * 100);
+    if (v > target) target = v;
+  }
+  function tap(e) { e.preventDefault(); target = Math.min(100, target + 14); }
+  $('tapW').addEventListener('pointerdown', tap);
+  $('tapR').addEventListener('pointerdown', tap);
+
+  function start() {
+    if (started) return; started = true;
+    window.addEventListener('devicemotion', onMotion);
+    (function loop() {
+      level = level * 0.8 + target * 0.2;
+      target *= 0.9;
+      const L = Math.round(level);
+      document.documentElement.style.setProperty('--lvl', L);
+      $('lvlW').textContent = L; $('lvlR').textContent = L;
+      $('bg').style.opacity = (0.15 + level / 150).toFixed(2);
+      requestAnimationFrame(loop);
+    })();
+    setInterval(() => { if (socket.connected) socket.volatile.emit('lvl', Math.round(level)); }, 125);
+  }
+})();
+</script>
+</body>
+</html>
