@@ -141,7 +141,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const key = new URLSearchParams(location.search).get('key');
-  const socket = io({ auth: { role: 'screen', key }, transports: ['websocket', 'polling'] });
+  const socket = io({ auth: { role: 'screen', key } });
   let S = null, clockSkew = 0, lanesBuilt = '', top = [];
 
   fetch('/join-url').then(r => r.json()).then(j => { $('qrurl').textContent = j.url; });
