@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#140a1e">
+<title>Дауыс беру</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: #140a1e; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+  header { text-align: center; padding: 18px 16px 4px; }
+  header h1 { margin: 0; font-size: 26px; }
+  #title { margin-top: 8px; font-size: 21px; font-weight: 800; color: #fcd34d; }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 14px; }
+  .box { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
+  input { width: 100%; padding: 18px; font-size: 22px; border-radius: 14px; border: 2px solid #4c2a6b; background: #22112f; color: #fff; text-align: center; }
+  button { width: 100%; padding: 18px; font-size: 21px; font-weight: 800; border: 0; border-radius: 14px; background: #fcd34d; color: #000; }
+  .cand { background: #2a1640; color: #fff; border: 2px solid #4c2a6b; text-align: left; padding: 16px 18px; }
+  .cand.sel { border-color: #fcd34d; background: #3b1d5a; }
+  .msg { text-align: center; font-size: 17px; opacity: .9; line-height: 1.4; }
+  .done { text-align: center; font-size: 22px; font-weight: 800; padding: 16px; border-radius: 16px; background: #1f3b23; }
+  .done b { color: #86efac; }
+  .err { color: #fca5a5; text-align: center; min-height: 20px; }
+  .link { background: transparent; color: #c4b5fd; font-size: 16px; font-weight: 600; padding: 8px; }
+  footer { text-align: center; font-size: 13px; opacity: .5; padding: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🗳️ Дауыс беру</h1>
+  <div id="title"></div>
+</header>
+<main>
+  <div class="box" id="form">
+    <div class="msg" id="hint">Кімге дауыс бересіз? Қатысушының атын жазыңыз:</div>
+    <input id="name" maxlength="30" placeholder="Мысалы: Алмаз" autocomplete="off">
+    <div id="list" class="box" style="display:none"></div>
+    <button id="send">✅ ДАУЫС БЕРУ</button>
+    <div class="err" id="err"></div>
+  </div>
+  <div class="box" id="ok" style="display:none">
+    <div class="done">Рақмет! Сіз <b id="who"></b> үшін дауыс бердіңіз 🎉</div>
+    <div class="msg">Нәтиже үлкен экранда шығады.</div>
+    <button class="link" id="change">Дауысты өзгерту</button>
+  </div>
+  <div class="box" id="closed" style="display:none">
+    <div class="done" style="background:#3b1d1d">Дауыс беру аяқталды. Нәтижені экраннан көріңіз! 🏆</div>
+  </div>
+</main>
+<footer id="foot"></footer>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let pid = localStorage.getItem('vote_pid') || '';
+  let S = { phase: 'open', candidates: [] }, voted = null, editing = false, picked = '';
+  const socket = io('/vote', { auth: { role: 'player', pid } });
+  socket.on('pid', id => { pid = id; localStorage.setItem('vote_pid', id); socket.auth.pid = id; });
+  socket.on('connect', () => { $('foot').textContent = ''; });
+  socket.on('disconnect', () => { $('foot').textContent = 'Байланыс үзілді, қайта қосылуда...'; });
+  socket.on('phase', s => { S = s; renderList(); render(); });
+  socket.on('voted', v => { voted = v.name; editing = false; $('err').textContent = ''; render(); });
+  socket.on('cleared', () => { voted = null; editing = false; picked = ''; $('name').value = ''; renderList(); render(); });
+  socket.on('err', m => { $('err').textContent = m; });
+
+  function renderList() {
+    $('title').textContent = S.title || '';
+    const has = S.candidates && S.candidates.length;
+    $('name').style.display = has ? 'none' : 'block';
+    $('list').style.display = has ? 'flex' : 'none';
+    $('hint').textContent = has ? 'Кімге дауыс бересіз? Біреуін таңдаңыз:' : 'Кімге дауыс бересіз? Қатысушының атын жазыңыз:';
+    if (has) {
+      $('list').innerHTML = '';
+      S.candidates.forEach(c => {
+        const b = document.createElement('button');
+        b.className = 'cand' + (c === picked ? ' sel' : '');
+        b.textContent = c;
+        b.onclick = () => { picked = c; renderList(); };
+        $('list').appendChild(b);
+      });
+    }
+  }
+  function render() {
+    const closed = S.phase !== 'open';
+    $('closed').style.display = closed ? 'flex' : 'none';
+    $('ok').style.display = !closed && voted && !editing ? 'flex' : 'none';
+    $('form').style.display = !closed && (!voted || editing) ? 'flex' : 'none';
+    $('who').textContent = voted || '';
+  }
+  $('send').onclick = () => {
+    const v = (S.candidates && S.candidates.length) ? picked : $('name').value.trim();
+    if (!v) { $('err').textContent = (S.candidates && S.candidates.length) ? 'Біреуін таңдаңыз.' : 'Атын жазыңыз.'; return; }
+    socket.emit('vote', v);
+  };
+  $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click(); });
+  $('change').onclick = () => { editing = true; render(); };
+})();
+</script>
+</body>
+</html>
