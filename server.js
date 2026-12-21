@@ -14,6 +14,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST_KEY = process.env.HOST_KEY || crypto.randomBytes(3).toString('hex');
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 800;
+const MAX_TEAMS = Number(process.env.MAX_TEAMS) || MAX_PLAYERS; // іс жүзінде шектеусіз: әр қонаққа бір көлікке дейін
 
 const TEAMS_ALL = [
   { name: 'Қызыл', color: '#ff3b3b' },
@@ -68,8 +69,14 @@ const game = {
 };
 const players = new Map(); // pid -> {pid, name, team, level, lastSeen, score, socketId, lastMsg}
 
+// Алғашқы 8 көліктің аты бар, қалғандарына нөмір мен түс автоматты беріледі
+function teamInfo(i) {
+  if (i < TEAMS_ALL.length) return TEAMS_ALL[i];
+  const hue = Math.round((i * 137.508) % 360);
+  return { name: `${i + 1}-көлік`, color: `hsl(${hue}, 85%, 58%)` };
+}
 function resetTeams() {
-  game.teams = TEAMS_ALL.slice(0, game.teamCount).map((t, i) => ({ id: i, ...t, pos: 0, avg: 0, active: 0 }));
+  game.teams = Array.from({ length: game.teamCount }, (_, i) => ({ id: i, ...teamInfo(i), pos: 0, avg: 0, active: 0 }));
 }
 resetTeams();
 
@@ -132,7 +139,7 @@ io.on('connection', socket => {
     socket.on('host:config', ({ teamCount, duration } = {}) => {
       if (game.phase !== 'lobby' && game.phase !== 'finished') return;
       if (teamCount) {
-        const tc = Math.max(2, Math.min(8, Number(teamCount) | 0));
+        const tc = Math.max(2, Math.min(MAX_TEAMS, Number(teamCount) | 0));
         if (tc !== game.teamCount) { game.teamCount = tc; resetTeams(); rebalanceAll(); }
       }
       if (duration) game.duration = Math.max(15, Math.min(180, Number(duration) | 0));
@@ -261,12 +268,15 @@ setInterval(() => {
   });
   // Ойыншыларға 4 Гц
   if (tickN % 5 === 0) {
-    const ranks = [...game.teams].sort((a, b) => b.pos - a.pos).map(t => t.id);
-    io.to('players').volatile.emit('race', {
-      phase: game.phase,
-      pos: game.teams.map(t => Math.round(t.pos * 10) / 10),
-      ranks,
-    });
+    // Әр ойыншыға тек өз командасының орны мен позициясы (көлік көп болса да трафик аз)
+    const rankOf = new Array(game.teamCount);
+    [...game.teams].sort((a, b) => b.pos - a.pos).forEach((t, i) => { rankOf[t.id] = i + 1; });
+    for (const p of players.values()) {
+      if (!p.socketId || !p.joined) continue;
+      const t = game.teams[p.team];
+      if (!t) continue;
+      io.to(p.socketId).volatile.emit('race', { phase: game.phase, pos: Math.round(t.pos * 10) / 10, rank: rankOf[p.team], total: game.teamCount });
+    }
   }
   if (tickN % 20 === 0 && (game.phase === 'race')) io.to('screens').emit('top', topPlayers(10));
 }, TICK);
