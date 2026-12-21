@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0b14">
+<title>Айқай жарысы</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0b0b14; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  #bg { position: fixed; inset: 0; background: var(--team, #333); opacity: .18; transition: opacity .1s; z-index: -1; }
+  header { padding: 16px 20px 8px; text-align: center; }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: .5px; }
+  .team-chip { display: inline-block; margin-top: 8px; padding: 6px 14px; border-radius: 999px; background: var(--team, #444); color: #000; font-weight: 800; font-size: 17px; }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 18px; text-align: center; }
+  .screen { display: none; width: 100%; max-width: 420px; flex-direction: column; align-items: center; gap: 16px; }
+  .screen.on { display: flex; }
+  input { width: 100%; padding: 16px; font-size: 20px; border-radius: 14px; border: 2px solid #333; background: #15151f; color: #fff; text-align: center; }
+  button { width: 100%; padding: 20px; font-size: 22px; font-weight: 800; border: 0; border-radius: 16px; background: var(--team, #ffcc00); color: #000; }
+  button:active { transform: scale(.98); }
+  .msg { font-size: 19px; line-height: 1.4; opacity: .9; }
+  .big { font-size: 34px; font-weight: 900; }
+  #countNum { font-size: 140px; font-weight: 900; line-height: 1; }
+  .meter { position: relative; width: 70vw; max-width: 300px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle, #1c1c2a 55%, transparent 56%), conic-gradient(var(--team, #fc0) calc(var(--lvl, 0) * 1%), #23232f 0); }
+  .meter span { font-size: 64px; font-weight: 900; }
+  #shout { font-size: 44px; font-weight: 900; letter-spacing: 1px; animation: pulse .6s infinite alternate; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+  .rank { font-size: 22px; }
+  .bar { width: 100%; height: 14px; background: #23232f; border-radius: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--team, #fc0); transition: width .25s linear; }
+  .err { color: #ff8080; font-size: 16px; }
+  footer { text-align: center; font-size: 13px; opacity: .5; padding: 8px; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<header>
+  <h1>🏁 Айқай жарысы</h1>
+  <div id="teamChip" class="team-chip" style="display:none"></div>
+</header>
+<main>
+  <!-- 1. Кіру -->
+  <section id="sJoin" class="screen on">
+    <div class="msg">Атыңызды жазыңыз (міндетті емес) және микрофонға рұқсат беріңіз</div>
+    <input id="name" maxlength="18" placeholder="Атыңыз" autocomplete="off">
+    <button id="joinBtn">🎤 ҚАТЫСУ</button>
+    <div id="err" class="err"></div>
+  </section>
+
+  <!-- 2. Күту -->
+  <section id="sWait" class="screen">
+    <div class="big">Дайынсыз! ✅</div>
+    <div class="msg">Жарыс басталғанша күтіңіз.<br>Экранға қараңыз — жүргізуші белгі береді.</div>
+    <div class="meter" id="meterW"><span id="lvlW">0</span></div>
+    <div class="msg" style="font-size:15px">Тексеріп көріңіз: айқайласаңыз, шеңбер толады</div>
+  </section>
+
+  <!-- 3. Санақ -->
+  <section id="sCount" class="screen">
+    <div class="msg">Дайындалыңыз...</div>
+    <div id="countNum">3</div>
+  </section>
+
+  <!-- 4. Жарыс -->
+  <section id="sRace" class="screen">
+    <div id="shout">АЙҚАЙЛА! 📣</div>
+    <div class="meter" id="meterR"><span id="lvlR">0</span></div>
+    <div class="rank" id="rank"></div>
+    <div class="bar"><i id="prog"></i></div>
+  </section>
+
+  <!-- 5. Нәтиже -->
+  <section id="sDone" class="screen">
+    <div class="big" id="result"></div>
+    <div class="msg" id="resultSub"></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  let joined = false, me = null, phase = 'lobby', countdownEnd = 0, clockSkew = 0, level = 0;
+  let wakeLock = null;
+
+  let pid = localStorage.getItem('aikai_pid') || '';
+  $('name').value = localStorage.getItem('aikai_name') || '';
+
+  const socket = io({ auth: { role: 'player', pid }, transports: ['websocket', 'polling'] });
+  socket.on('pid', id => { pid = id; localStorage.setItem('aikai_pid', id); socket.auth.pid = id; });
+  socket.on('full', () => { $('err').textContent = 'Кешіріңіз, орын толды.'; });
+  socket.on('connect', () => { $('foot').textContent = ''; if (joined) socket.emit('name', $('name').value); });
+  socket.on('disconnect', () => { $('foot').textContent = 'Байланыс үзілді, қайта қосылуда...'; });
+
+  socket.on('you', y => {
+    me = y;
+    document.documentElement.style.setProperty('--team', y.color);
+    $('teamChip').style.display = 'inline-block';
+    $('teamChip').textContent = 'Командаңыз: ' + y.teamName;
+  });
+
+  socket.on('phase', s => {
+    clockSkew = s.serverNow - Date.now();
+    phase = s.phase; countdownEnd = s.countdownEnd;
+    if (s.phase === 'finished' && me) {
+      const place = s.finishOrder.indexOf(me.team) + 1;
+      $('result').textContent = s.winner === me.team ? '🏆 ЖЕҢІС!' : place + '-орын';
+      $('resultSub').textContent = s.winner === me.team ? 'Сіздің команда бірінші келді! Керемет айқай!' : 'Жақсы айқайладыңыз! Келесі жолы қаттырақ 😄';
+    }
+    render();
+  });
+
+  socket.on('race', r => {
+    if (!me) return;
+    const place = r.ranks.indexOf(me.team) + 1;
+    $('rank').textContent = 'Командаңыз: ' + place + '-орында';
+    $('prog').style.width = (r.pos[me.team] || 0) + '%';
+  });
+
+  function render() {
+    if (!joined) return show('sJoin');
+    if (phase === 'lobby') show('sWait');
+    else if (phase === 'countdown') show('sCount');
+    else if (phase === 'race') show('sRace');
+    else if (phase === 'finished') show('sDone');
+  }
+
+  setInterval(() => {
+    if (phase === 'countdown') {
+      const left = Math.ceil((countdownEnd - (Date.now() + clockSkew)) / 1000);
+      $('countNum').textContent = left > 0 ? left : 'АЙҚАЙЛА!';
+    }
+  }, 100);
+
+  $('joinBtn').onclick = async () => {
+    $('err').textContent = '';
+    const name = $('name').value.trim();
+    localStorage.setItem('aikai_name', name);
+    if (!window.isSecureContext || !navigator.mediaDevices) {
+      $('err').textContent = 'Микрофон тек HTTPS сілтемесінде жұмыс істейді. QR кодты қайта сканерлеңіз.';
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      startMeter(stream);
+      joined = true;
+      socket.emit('name', name);
+      requestWake();
+      render();
+    } catch (e) {
+      $('err').textContent = 'Микрофонға рұқсат берілмеді. Браузер баптауларынан рұқсат беріп, бетті жаңартыңыз.';
+    }
+  };
+
+  function startMeter(stream) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    if (ctx.state === 'suspended') ctx.resume();
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser();
+    an.fftSize = 1024;
+    src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let smooth = 0;
+    function loop() {
+      an.getFloatTimeDomainData(buf);
+      let s = 0;
+      for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const rms = Math.sqrt(s / buf.length);
+      const db = 20 * Math.log10(rms + 1e-8);      // ~ -60 (тыныш) ... 0 (өте қатты)
+      let v = (db + 48) / 40 * 100;                // -48 dB -> 0, -8 dB -> 100
+      v = Math.max(0, Math.min(100, v));
+      smooth = v > smooth ? smooth * 0.5 + v * 0.5 : smooth * 0.85 + v * 0.15;
+      level = smooth;
+      const L = Math.round(level);
+      document.documentElement.style.setProperty('--lvl', L);
+      $('lvlW').textContent = L; $('lvlR').textContent = L;
+      $('bg').style.opacity = (0.15 + level / 160).toFixed(2);
+      requestAnimationFrame(loop);
+    }
+    loop();
+    // Серверге секундына ~8 рет жібереміз
+    setInterval(() => { if (socket.connected) socket.volatile.emit('lvl', Math.round(level)); }, 125);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx.state !== 'running') ctx.resume(); });
+  }
+
+  async function requestWake() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && joined) requestWake(); });
+})();
+</script>
+</body>
+</html>
