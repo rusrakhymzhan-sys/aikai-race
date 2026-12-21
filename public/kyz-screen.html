@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Қыз қуу — LED экран</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #120c04; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 2.2vh 2.5vw; gap: 1.6vh; }
+  .title { display: flex; align-items: center; justify-content: space-between; }
+  .title h1 { margin: 0; font-size: 5.4vh; font-weight: 900; letter-spacing: .05em; background: linear-gradient(90deg, #fde047, #f59e0b 50%, #f472b6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat { font-size: 3vh; } .stat b { font-size: 4vh; color: #fde047; }
+
+  #lobby { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; }
+  .qrbox { background: #fff; padding: 2vh; border-radius: 2.4vh; box-shadow: 0 0 8vh rgba(245, 158, 11, .4); }
+  .qrbox img { display: block; width: 56vh; height: 56vh; }
+  .qrurl { color: #000; text-align: center; font-size: 2.1vh; font-weight: 700; margin-top: 1vh; word-break: break-all; max-width: 56vh; }
+  .steps { font-size: 3.8vh; line-height: 1.5; }
+  .steps .n { display: inline-grid; place-items: center; width: 5.6vh; height: 5.6vh; border-radius: 50%; background: #fde047; color: #000; font-weight: 900; margin-right: 1.2vw; }
+  .teams { display: flex; gap: 2vw; margin-top: 4vh; }
+  .tbox { flex: 1; padding: 2vh 1.5vw; border-radius: 2vh; color: #000; font-weight: 900; font-size: 3.4vh; text-align: center; }
+  .tbox small { display: block; font-size: 6vh; }
+  .modeLine { margin-top: 3vh; font-size: 3.2vh; color: #fde047; font-weight: 800; }
+
+  #race { flex: 1; display: none; flex-direction: column; gap: 1.6vh; min-height: 0; }
+  #banner { text-align: center; font-size: 4vh; font-weight: 900; color: #fde047; }
+  #field { flex: 1; position: relative; border-radius: 2vh; overflow: hidden; background: linear-gradient(#7dd3fc 0%, #bae6fd 38%, #d9b26f 38%, #b8893f 100%); }
+  #mount { position: absolute; left: 0; right: 0; top: 14%; height: 25%; opacity: .6; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100 L60 40 L120 70 L200 10 L290 65 L360 30 L450 80 L540 20 L620 60 L700 25 L790 70 L870 35 L940 60 L1000 30 L1000 100 Z' fill='%2364748b'/%3E%3Cpath d='M200 10 L225 25 L210 28 L190 20 Z M540 20 L565 36 L545 38 Z M700 25 L722 38 L705 40 Z' fill='%23fff'/%3E%3C/svg%3E") center bottom / 100% 100% no-repeat; }
+  #ground { position: absolute; left: 0; right: 0; top: 38%; bottom: 0; background: repeating-linear-gradient(90deg, rgba(0,0,0,.08) 0 3vw, transparent 3vw 6vw); }
+  #finish { position: absolute; right: 4%; top: 38%; bottom: 0; width: 1.2vw; background: repeating-linear-gradient(#fff 0 2vh, #000 2vh 4vh); }
+  #flag { position: absolute; right: 2.5%; top: 24%; font-size: 9vh; }
+  .rider { position: absolute; left: 0; transform: translateX(-50%); transition: left .06s linear; text-align: center; }
+  .rider .horse { font-size: 22vh; line-height: 1; display: inline-block; transform: scaleX(-1); filter: drop-shadow(0 0 2vh var(--c)); }
+  .rider .tag { display: inline-block; padding: .6vh 1.4vw; border-radius: 999px; background: var(--c); color: #000; font-weight: 900; font-size: 3vh; margin-bottom: .5vh; white-space: nowrap; }
+  #r1 { top: 34%; } #r0 { top: 55%; }
+  .riding .horse { animation: gallop .22s infinite alternate; }
+  @keyframes gallop { from { transform: scaleX(-1) translateY(0) rotate(0); } to { transform: scaleX(-1) translateY(-1.2vh) rotate(-4deg); } }
+  #bottom { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 1.6vw; }
+  .pow { border-radius: 1.6vh; background: #1f160a; padding: 1.2vh 1.2vw; border-left: 1vh solid var(--c); }
+  .pow .nm { font-size: 2.8vh; font-weight: 900; color: var(--c); }
+  .pow .bar { height: 2.2vh; background: #3a2a10; border-radius: 1vh; overflow: hidden; margin-top: .8vh; }
+  .pow .bar i { display: block; height: 100%; width: 0; background: var(--c); transition: width .1s; }
+  .pow .cnt { font-size: 2vh; opacity: .8; margin-top: .5vh; }
+  #topBox { border-radius: 1.6vh; background: #1f160a; padding: 1vh 1.2vw; font-size: 2.1vh; overflow: hidden; }
+  #topBox h3 { margin: 0 0 .5vh; font-size: 2.4vh; color: #fde047; }
+  .tp { display: flex; justify-content: space-between; border-left: .5vh solid var(--c); padding-left: .6vw; margin: .3vh 0; }
+
+  .overlay { position: absolute; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.72); z-index: 20; text-align: center; }
+  #cd { font-size: 42vh; font-weight: 900; color: #fde047; text-shadow: 0 0 6vh #f59e0b; }
+  #win .w1 { font-size: 7vh; }
+  #win .w2 { font-size: 15vh; font-weight: 900; line-height: 1.05; }
+  #win .w3 { font-size: 5vh; margin-top: 2vh; }
+  #win .w4 { font-size: 2.8vh; margin-top: 3vh; opacity: .9; }
+  #confetti { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+
+  #host { position: absolute; left: 50%; bottom: 1.5vh; transform: translateX(-50%); z-index: 40; display: flex; gap: .8vw; align-items: center; background: rgba(30,20,8,.95); border: 1px solid #4a3512; padding: 1vh 1.2vw; border-radius: 1.5vh; font-size: 15px; }
+  #host.hidden { display: none; }
+  #host button { font-size: 16px; padding: 10px 16px; border-radius: 10px; border: 0; font-weight: 800; cursor: pointer; }
+  #host .go { background: #22c55e; color: #000; } #host .rs { background: #4a3512; color: #fff; }
+  #host select { font-size: 15px; padding: 8px; border-radius: 8px; background: #2a1d0a; color: #fff; border: 1px solid #6b4e1c; }
+  #hint { position: absolute; right: 1vw; bottom: .6vh; font-size: 12px; opacity: .35; z-index: 41; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="title">
+    <h1>🐎 ҚЫЗ ҚУУ</h1>
+    <div class="stat">Қатысушылар: <b id="pc">0</b></div>
+  </div>
+
+  <section id="lobby">
+    <div class="qrbox">
+      <img id="qr" src="/kyz-qr.svg" alt="QR">
+      <div class="qrurl" id="qrurl"></div>
+    </div>
+    <div>
+      <div class="steps">
+        <div><span class="n">1</span>QR кодты телефонмен сканерлеңіз</div>
+        <div><span class="n">2</span>«Жігіт» немесе «Қыз» командасын таңдаңыз</div>
+        <div><span class="n">3</span>Белгі берілгенде — <b style="color:#fde047">ТЕЛЕФОНДЫ СІЛКІЛЕҢІЗ!</b> 📳</div>
+      </div>
+      <div class="teams">
+        <div class="tbox" style="background:#38bdf8">🤠 Жігіттер<small id="m0">0</small></div>
+        <div class="tbox" style="background:#f472b6">👧 Қыздар<small id="m1">0</small></div>
+      </div>
+      <div class="modeLine" id="modeLine"></div>
+    </div>
+  </section>
+
+  <section id="race">
+    <div id="banner"></div>
+    <div id="field">
+      <div id="mount"></div><div id="ground"></div><div id="finish"></div><div id="flag">🚩</div>
+      <div class="rider" id="r1" style="--c:#f472b6"><div class="tag">👧 Қыз</div><br><span class="horse">🏇</span></div>
+      <div class="rider" id="r0" style="--c:#38bdf8"><div class="tag">🤠 Жігіт</div><br><span class="horse">🏇</span></div>
+    </div>
+    <div id="bottom">
+      <div class="pow" style="--c:#38bdf8"><div class="nm">🤠 Жігіттер</div><div class="bar"><i id="p0"></i></div><div class="cnt" id="c0"></div></div>
+      <div class="pow" style="--c:#f472b6"><div class="nm">👧 Қыздар</div><div class="bar"><i id="p1"></i></div><div class="cnt" id="c1"></div></div>
+      <div id="topBox"><h3>📳 Ең қатты сілкігендер</h3><div id="tops"></div></div>
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="cdo"><div id="cd">3</div></div>
+<div class="overlay" id="win"><div>
+  <div class="w1">🏆 ЖЕҢІМПАЗ</div>
+  <div class="w2" id="winName"></div>
+  <div class="w3" id="winReason"></div>
+  <div class="w4" id="winTops"></div>
+</div></div>
+<canvas id="confetti"></canvas>
+
+<div id="host">
+  <b>Жүргізуші:</b>
+  <label>Кезең
+    <select id="mode">
+      <option value="jigit">1 — Жігіт қызды қуады</option>
+      <option value="kyz">2 — Қыз жігітті қамшымен қуады</option>
+    </select>
+  </label>
+  <label>Ұзақтығы
+    <select id="du"><option value="20">~20 с</option><option value="30" selected>~30 с</option><option value="45">~45 с</option><option value="60">~60 с</option></select>
+  </label>
+  <button class="go" id="start">▶ СТАРТ</button>
+  <button class="rs" id="reset">⟲ Лоббиге</button>
+  <button class="rs" id="fs">⛶ Толық экран</button>
+</div>
+<div id="hint">H — панель · Space — старт · R — лоббиге · F — толық экран</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const key = new URLSearchParams(location.search).get('key');
+  const socket = io('/kyz', { auth: { role: 'screen', key }, transports: ['websocket', 'polling'] });
+  const SIDES = [{ name: 'Жігіттер', color: '#38bdf8' }, { name: 'Қыздар', color: '#f472b6' }];
+  let S = null, skew = 0, top = [];
+
+  fetch('/kyz-url').then(r => r.json()).then(j => { $('qrurl').textContent = j.url; });
+  socket.on('denied', () => document.body.innerHTML = '<h1 style="padding:40px">Қате кілт</h1>');
+
+  const modeText = m => m === 'jigit' ? '1-кезең: Жігіт қызды қуып жетуі керек!' : '2-кезең: Қыз жігітті қамшымен қуады!';
+
+  socket.on('phase', s => {
+    S = s; skew = s.serverNow - Date.now();
+    $('mode').value = s.mode; $('du').value = String(s.duration);
+    view();
+  });
+  socket.on('tick', t => {
+    $('pc').textContent = t.members[0] + t.members[1];
+    $('m0').textContent = t.members[0]; $('m1').textContent = t.members[1];
+    for (const s of [0, 1]) {
+      // Аттың орнын жолдың 6%...92% аралығына орналастырамыз
+      $('r' + s).style.left = (6 + t.pos[s] * 0.86) + '%';
+      $('p' + s).style.width = Math.round(t.avg[s]) + '%';
+      $('c' + s).textContent = `${t.members[s]} адам · күш ${Math.round(t.avg[s])}`;
+      $('r' + s).classList.toggle('riding', t.phase === 'race' && t.avg[s] > 3);
+    }
+  });
+  socket.on('top', list => { top = list; renderTops(); });
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+  function renderTops() {
+    $('tops').innerHTML = top.map((p, i) => `<div class="tp" style="--c:${SIDES[p.side].color}"><span>${i + 1}. ${esc(p.name || 'Қонақ')}</span><b>${p.score}</b></div>`).join('') || '<div style="opacity:.6">Сілкілеңіз!</div>';
+  }
+
+  function view() {
+    const p = S.phase;
+    $('lobby').style.display = p === 'lobby' ? 'grid' : 'none';
+    $('race').style.display = p === 'lobby' ? 'none' : 'flex';
+    $('cdo').style.display = p === 'countdown' ? 'grid' : 'none';
+    $('win').style.display = p === 'finished' ? 'grid' : 'none';
+    $('modeLine').textContent = modeText(S.mode);
+    $('banner').textContent = modeText(S.mode);
+    for (const s of [0, 1]) $('r' + s).style.left = (6 + S.pos[s] * 0.86) + '%';
+    if (p === 'lobby') { top = []; renderTops(); $('qr').src = '/kyz-qr.svg?' + Date.now(); }
+    if (p === 'finished') {
+      const w = SIDES[S.winner];
+      $('winName').textContent = (S.winner === 0 ? '🤠 ' : '👧 ') + w.name;
+      $('winName').style.color = w.color;
+      $('winReason').textContent = S.reason;
+      setTimeout(() => {
+        $('winTops').innerHTML = top.length ? '📳 Ең қатты сілкіген: <b style="color:#fde047">' + top.slice(0, 3).map(t => esc(t.name || 'Қонақ')).join(', ') + '</b>' : '';
+      }, 300);
+      confetti(w.color);
+    }
+  }
+
+  setInterval(() => {
+    if (S && S.phase === 'countdown') {
+      const left = Math.ceil((S.countdownEnd - (Date.now() + skew)) / 1000);
+      $('cd').textContent = left > 0 ? left : 'ШАП!';
+      $('cd').style.fontSize = left > 0 ? '42vh' : '24vh';
+    }
+  }, 80);
+
+  $('start').onclick = () => socket.emit('host:start');
+  $('reset').onclick = () => socket.emit('host:reset');
+  $('mode').onchange = () => { socket.emit('host:config', { mode: $('mode').value }); $('mode').blur(); };
+  $('du').onchange = () => { socket.emit('host:config', { duration: +$('du').value }); $('du').blur(); };
+  $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+    if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') $('host').classList.toggle('hidden');
+    if (e.code === 'Space') { e.preventDefault(); socket.emit('host:start'); }
+    if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') socket.emit('host:reset');
+    if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') $('fs').click();
+  });
+
+  function confetti(main) {
+    const c = $('confetti'), x = c.getContext('2d');
+    c.width = innerWidth; c.height = innerHeight;
+    const cols = [main, '#fde047', '#ffffff', main, '#f59e0b'];
+    const ps = Array.from({ length: 260 }, () => ({ x: Math.random() * c.width, y: -Math.random() * c.height, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, r: 4 + Math.random() * 7, a: Math.random() * 6, col: cols[(Math.random() * cols.length) | 0] }));
+    const end = Date.now() + 7000;
+    (function f() {
+      x.clearRect(0, 0, c.width, c.height);
+      if (Date.now() > end || !S || S.phase !== 'finished') return;
+      for (const p of ps) {
+        p.x += p.vx; p.y += p.vy; p.a += .1;
+        if (p.y > c.height) { p.y = -10; p.x = Math.random() * c.width; }
+        x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.col; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); x.restore();
+      }
+      requestAnimationFrame(f);
+    })();
+  }
+})();
+</script>
+</body>
+</html>
