@@ -134,7 +134,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const key = new URLSearchParams(location.search).get('key');
-  const socket = io('/kyz', { auth: { role: 'screen', key }, transports: ['websocket', 'polling'] });
+  const socket = io('/kyz', { auth: { role: 'screen', key } });
   const SIDES = [{ name: 'Жігіттер', color: '#38bdf8' }, { name: 'Қыздар', color: '#f472b6' }];
   let S = null, skew = 0, top = [];
 
