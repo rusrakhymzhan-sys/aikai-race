@@ -115,9 +115,8 @@
 
   socket.on('race', r => {
     if (!me) return;
-    const place = r.ranks.indexOf(me.team) + 1;
-    $('rank').textContent = 'Командаңыз: ' + place + '-орында';
-    $('prog').style.width = (r.pos[me.team] || 0) + '%';
+    $('rank').textContent = 'Командаңыз: ' + r.rank + '-орында (' + r.total + ' көліктің ішінде)';
+    $('prog').style.width = (r.pos || 0) + '%';
   });
 
   function render() {
