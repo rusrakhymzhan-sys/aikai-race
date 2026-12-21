@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Дауыс беру — LED экран</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0e0618; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 2.2vh 2.5vw; gap: 2vh; }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .top h1 { margin: 0; font-size: 5.4vh; font-weight: 900; background: linear-gradient(90deg, #fcd34d, #f472b6 55%, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat { font-size: 3vh; } .stat b { font-size: 4.2vh; color: #fcd34d; }
+  #lobby { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; min-height: 0; }
+  .qrbox { background: #fff; padding: 2vh; border-radius: 2.4vh; box-shadow: 0 0 8vh rgba(167, 139, 250, .45); }
+  .qrbox img { display: block; width: 56vh; height: 56vh; }
+  .qrurl { color: #000; text-align: center; font-size: 2.1vh; font-weight: 700; margin-top: 1vh; word-break: break-all; max-width: 56vh; }
+  .ttl { font-size: 6vh; font-weight: 900; color: #fcd34d; line-height: 1.15; }
+  .steps { font-size: 3.6vh; line-height: 1.5; margin-top: 2vh; }
+  .steps .n { display: inline-grid; place-items: center; width: 5.4vh; height: 5.4vh; border-radius: 50%; background: #a78bfa; color: #000; font-weight: 900; margin-right: 1.2vw; }
+  .count { margin-top: 3vh; font-size: 4vh; } .count b { font-size: 12vh; color: #86efac; display: block; line-height: 1; }
+  #live { margin-top: 2vh; max-height: 30vh; overflow: hidden; }
+  .row { display: grid; grid-template-columns: 22vw 1fr 7vw; align-items: center; gap: 1vw; margin: .7vh 0; font-size: 3vh; }
+  .row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 800; }
+  .row .bar { height: 3.4vh; background: #241338; border-radius: 1vh; overflow: hidden; }
+  .row .bar i { display: block; height: 100%; background: linear-gradient(90deg, #a78bfa, #f472b6); transition: width .5s; }
+  .row .v { text-align: right; font-weight: 900; color: #fcd34d; }
+  .row.first .bar i { background: linear-gradient(90deg, #fcd34d, #f59e0b); }
+
+  #result { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 0; }
+  #drum { font-size: 22vh; font-weight: 900; color: #fcd34d; }
+  #win { display: none; flex-direction: column; align-items: center; width: 100%; }
+  #win .t1 { font-size: 5vh; opacity: .9; }
+  #win .t2 { font-size: 15vh; font-weight: 900; line-height: 1.05; color: #fcd34d; text-shadow: 0 0 5vh rgba(252, 211, 77, .5); margin: 1vh 0; }
+  #win .t3 { font-size: 5.5vh; font-weight: 800; }
+  #win .t3 b { color: #86efac; font-size: 7vh; }
+  #board { width: 70vw; margin-top: 4vh; }
+  #confetti { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+
+  #host { position: absolute; left: 50%; bottom: 1.5vh; transform: translateX(-50%); z-index: 40; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; background: rgba(26, 14, 40, .96); border: 1px solid #3b2557; padding: 10px 14px; border-radius: 14px; font-size: 15px; max-width: 96vw; }
+  #host.hidden { display: none; }
+  #host input[type=text] { font-size: 15px; padding: 8px 10px; border-radius: 8px; background: #241338; color: #fff; border: 1px solid #4c2a6b; }
+  #host button { font-size: 15px; padding: 9px 14px; border-radius: 10px; border: 0; font-weight: 800; cursor: pointer; }
+  #host .go { background: #22c55e; color: #000; } #host .rs { background: #3b2557; color: #fff; } #host .warn { background: #7f1d1d; color: #fff; }
+  #hint { position: absolute; right: 1vw; bottom: .5vh; font-size: 12px; opacity: .35; z-index: 41; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <h1>🗳️ ДАУЫС БЕРУ</h1>
+    <div class="stat">Дауыс берді: <b id="tot">0</b></div>
+  </div>
+
+  <section id="lobby">
+    <div class="qrbox">
+      <img id="qr" src="/vote-qr.svg" alt="QR">
+      <div class="qrurl" id="qrurl"></div>
+    </div>
+    <div>
+      <div class="ttl" id="ttl"></div>
+      <div class="steps">
+        <div><span class="n">1</span>QR кодты телефонмен сканерлеңіз</div>
+        <div><span class="n">2</span><span id="step2">Ұнаған қатысушының атын жазыңыз</span></div>
+        <div><span class="n">3</span>«Дауыс беру» батырмасын басыңыз ✅</div>
+      </div>
+      <div class="count">Дауыс саны:<b id="cnt">0</b></div>
+      <div id="live"></div>
+    </div>
+  </section>
+
+  <section id="result">
+    <div id="drum">🥁</div>
+    <div id="win">
+      <div class="t1" id="wt1">🏆 ЖЕҢІМПАЗ</div>
+      <div class="t2" id="wname"></div>
+      <div class="t3" id="wvotes"></div>
+      <div id="board"></div>
+    </div>
+  </section>
+</div>
+<canvas id="confetti"></canvas>
+
+<div id="host">
+  <b>Жүргізуші:</b>
+  <input type="text" id="title" placeholder="Сұрақ, мысалы: Ең үздік биші кім?" style="width:260px">
+  <input type="text" id="cands" placeholder="Қатысушылар (міндетті емес): Алмаз, Дана, Ерлан" style="width:320px">
+  <button class="rs" id="save">💾 Сақтау</button>
+  <label><input type="checkbox" id="showLive"> Дауысты тікелей көрсету</label>
+  <button class="go" id="close">🏆 НӘТИЖЕНІ КӨРСЕТУ</button>
+  <button class="rs" id="reopen">↩ Дауыс беруге қайту</button>
+  <button class="warn" id="reset">🗑 Жаңа дауыс беру</button>
+  <button class="rs" id="fs">⛶</button>
+</div>
+<div id="hint">H — панель · Enter — нәтиже · F — толық экран</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const key = new URLSearchParams(location.search).get('key');
+  const socket = io('/vote', { auth: { role: 'screen', key } });
+  let D = null, shownPhase = null, revealTimer = null;
+
+  fetch('/vote-url').then(r => r.json()).then(j => { $('qrurl').textContent = j.url; });
+  socket.on('denied', () => document.body.innerHTML = '<h1 style="padding:40px">Қате кілт</h1>');
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+  function rows(list, n) {
+    const max = Math.max(1, ...list.map(r => r.votes));
+    return list.slice(0, n).map((r, i) => `<div class="row ${i === 0 ? 'first' : ''}"><div class="nm">${i + 1}. ${esc(r.name)}</div><div class="bar"><i style="width:${(r.votes / max * 100).toFixed(1)}%"></i></div><div class="v">${r.votes}</div></div>`).join('');
+  }
+
+  let first = true;
+  socket.on('data', d => {
+    D = d;
+    $('tot').textContent = d.total; $('cnt').textContent = d.total;
+    $('ttl').textContent = d.title;
+    $('step2').textContent = d.candidates.length ? 'Ұнаған қатысушыны таңдаңыз' : 'Ұнаған қатысушының атын жазыңыз';
+    if (first || document.activeElement !== $('title')) $('title').value = d.title;
+    if (first || document.activeElement !== $('cands')) $('cands').value = d.candidates.join(', ');
+    $('showLive').checked = d.showLive;
+    first = false;
+    $('live').innerHTML = d.phase === 'open' && d.showLive ? rows(d.results, 5) : '';
+    if (d.phase !== shownPhase) { shownPhase = d.phase; view(); }
+    else if (d.phase === 'closed' && $('win').style.display === 'flex') fillWin();
+  });
+
+  function view() {
+    const closed = D.phase === 'closed';
+    $('lobby').style.display = closed ? 'none' : 'grid';
+    $('result').style.display = closed ? 'flex' : 'none';
+    clearInterval(revealTimer);
+    if (!closed) { $('qr').src = '/vote-qr.svg?' + Date.now(); return; }
+    // Барабан: 3-2-1, сосын жеңімпаз
+    $('win').style.display = 'none'; $('drum').style.display = 'block';
+    let n = 3; $('drum').textContent = '🥁 ' + n;
+    revealTimer = setInterval(() => {
+      n--;
+      if (n > 0) { $('drum').textContent = '🥁 ' + n; return; }
+      clearInterval(revealTimer);
+      $('drum').style.display = 'none'; $('win').style.display = 'flex';
+      fillWin(); confetti();
+    }, 1000);
+  }
+  function fillWin() {
+    const r = D.results;
+    if (!r.length) { $('wt1').textContent = ''; $('wname').textContent = 'Дауыс жоқ'; $('wvotes').innerHTML = ''; $('board').innerHTML = ''; return; }
+    const top = r.filter(x => x.votes === r[0].votes);
+    if (top.length > 1) {
+      $('wt1').textContent = '🤝 ТЕҢ ТҮСТІ';
+      $('wname').textContent = top.map(x => x.name).join(' мен ');
+      $('wvotes').innerHTML = `әрқайсысы <b>${r[0].votes}</b> дауыстан жинады!`;
+    } else {
+      $('wt1').textContent = '🏆 ЖЕҢІМПАЗ';
+      $('wname').textContent = r[0].name;
+      $('wvotes').innerHTML = `<b>${r[0].votes}</b> дауыспен ${esc(r[0].name)} жеңді!`;
+    }
+    $('board').innerHTML = rows(r, 5);
+  }
+
+  $('save').onclick = () => {
+    socket.emit('host:config', { title: $('title').value, candidates: $('cands').value.split(/[,\n;]+/).map(s => s.trim()).filter(Boolean) });
+    $('save').blur();
+  };
+  $('showLive').onchange = () => { socket.emit('host:config', { showLive: $('showLive').checked }); $('showLive').blur(); };
+  $('close').onclick = () => socket.emit('host:close');
+  $('reopen').onclick = () => socket.emit('host:open');
+  $('reset').onclick = () => { if (confirm('Барлық дауыс өшіріледі. Жаңа дауыс беру бастаймыз ба?')) socket.emit('host:reset'); };
+  $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') $('host').classList.toggle('hidden');
+    if (e.key === 'Enter') socket.emit('host:close');
+    if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') $('fs').click();
+  });
+
+  function confetti() {
+    const c = $('confetti'), x = c.getContext('2d');
+    c.width = innerWidth; c.height = innerHeight;
+    const cols = ['#fcd34d', '#f472b6', '#a78bfa', '#86efac', '#ffffff'];
+    const ps = Array.from({ length: 280 }, () => ({ x: Math.random() * c.width, y: -Math.random() * c.height, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, r: 4 + Math.random() * 7, a: Math.random() * 6, col: cols[(Math.random() * cols.length) | 0] }));
+    const end = Date.now() + 8000;
+    (function f() {
+      x.clearRect(0, 0, c.width, c.height);
+      if (Date.now() > end || !D || D.phase !== 'closed') return;
+      for (const p of ps) {
+        p.x += p.vx; p.y += p.vy; p.a += .1;
+        if (p.y > c.height) { p.y = -10; p.x = Math.random() * c.width; }
+        x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.col; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); x.restore();
+      }
+      requestAnimationFrame(f);
+    })();
+  }
+})();
+</script>
+</body>
+</html>
