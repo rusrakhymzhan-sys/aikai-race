@@ -48,6 +48,7 @@ app.get('/qr.svg', async (req, res) => {
   res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
 });
 app.get('/join-url', (req, res) => res.json({ url: playerUrl(req) }));
+require('./kyz')(app, io, { HOST_KEY, PUBLIC_URL, MAX_PLAYERS }); // Қыз қуу ойыны: /kyz және /kyz-screen
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 function playerUrl(req) {
