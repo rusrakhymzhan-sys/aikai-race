@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Айқай жарысы — LED экран</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #07070d; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #app { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 2.2vh 2.5vw; gap: 1.6vh; }
+  .title { display: flex; align-items: center; justify-content: space-between; }
+  .title h1 { margin: 0; font-size: 5.2vh; font-weight: 900; letter-spacing: .05em; background: linear-gradient(90deg, #ffd400, #ff3b3b 60%, #a855f7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat { font-size: 3vh; opacity: .9; }
+  .stat b { font-size: 4vh; color: #ffd400; }
+
+  /* Лобби */
+  #lobby { flex: 1; display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; }
+  .qrbox { background: #fff; padding: 2vh; border-radius: 2.4vh; box-shadow: 0 0 8vh rgba(255, 212, 0, .35); }
+  .qrbox img { display: block; width: 58vh; height: 58vh; }
+  .qrurl { color: #000; text-align: center; font-size: 2.2vh; font-weight: 700; margin-top: 1vh; word-break: break-all; max-width: 58vh; }
+  .steps { font-size: 4vh; line-height: 1.5; }
+  .steps .n { display: inline-grid; place-items: center; width: 6vh; height: 6vh; border-radius: 50%; background: #ffd400; color: #000; font-weight: 900; margin-right: 1.5vw; }
+  .teamsLobby { display: flex; flex-wrap: wrap; gap: 1.2vh; margin-top: 4vh; }
+  .tl { padding: 1.2vh 2vw; border-radius: 1.4vh; font-size: 3vh; font-weight: 800; color: #000; }
+
+  /* Жарыс */
+  #race { flex: 1; display: none; gap: 2vw; min-height: 0; }
+  #lanes { flex: 1; display: flex; flex-direction: column; gap: 1vh; min-height: 0; }
+  .lane { flex: 1; position: relative; display: flex; align-items: center; background: linear-gradient(#1b1b27, #12121b); border-radius: 1.2vh; overflow: hidden; border-left: 1vh solid var(--c); }
+  .lane .info { width: 15vw; padding-left: 1.2vw; z-index: 2; }
+  .lane .nm { font-size: 3.2vh; font-weight: 900; color: var(--c); line-height: 1.05; }
+  .lane .cnt { font-size: 2vh; opacity: .75; }
+  .lane .vol { height: .9vh; background: #2a2a38; border-radius: 1vh; margin-top: .6vh; width: 11vw; overflow: hidden; }
+  .lane .vol i { display: block; height: 100%; background: var(--c); width: 0; }
+  .track { position: absolute; left: 16vw; right: 5vw; top: 0; bottom: 0; }
+  .track::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: .4vh dashed rgba(255, 255, 255, .15); }
+  .finish { position: absolute; right: 0; top: 0; bottom: 0; width: 4vw; background: repeating-conic-gradient(#fff 0 25%, #000 0 50%) 0 0 / 2vh 2vh; opacity: .9; }
+  .car { position: absolute; top: 50%; left: 0; height: 72%; max-height: 13vh; transform: translate(0, -50%); transition: left .06s linear, transform .06s linear; filter: drop-shadow(0 0 1.4vh var(--c)); }
+  .car svg { height: 100%; width: auto; display: block; }
+  .lane .place { position: absolute; right: .8vw; z-index: 3; font-size: 4vh; font-weight: 900; text-shadow: 0 0 1vh #000; }
+  #side { width: 22vw; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 1vh; }
+  #side h3 { margin: 0 0 .5vh; font-size: 3vh; color: #ffd400; }
+  .top { display: flex; justify-content: space-between; font-size: 2.4vh; padding: .6vh 1vw; border-radius: .8vh; background: #15151f; border-left: .6vh solid var(--c); }
+  #miniQr { margin-top: auto; background: #fff; padding: 1vh; border-radius: 1.2vh; text-align: center; color: #000; font-weight: 800; font-size: 1.8vh; }
+  #miniQr img { width: 100%; max-width: 26vh; margin: 0 auto; display: block; }
+
+  /* Санақ & жеңіс */
+  .overlay { position: absolute; inset: 0; display: none; place-items: center; background: rgba(0, 0, 0, .7); z-index: 20; text-align: center; }
+  #cd { font-size: 45vh; font-weight: 900; color: #ffd400; text-shadow: 0 0 6vh #ff3b3b; }
+  #win .w1 { font-size: 7vh; opacity: .85; }
+  #win .w2 { font-size: 17vh; font-weight: 900; line-height: 1; }
+  #win .order { display: flex; gap: 2vw; justify-content: center; margin-top: 4vh; font-size: 3.4vh; }
+  #win .tops { margin-top: 4vh; font-size: 2.8vh; opacity: .95; }
+  #confetti { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+
+  /* Жүргізуші панелі */
+  #host { position: absolute; left: 50%; bottom: 1.5vh; transform: translateX(-50%); z-index: 40; display: flex; gap: .8vw; align-items: center; background: rgba(20, 20, 30, .95); border: 1px solid #333; padding: 1vh 1.2vw; border-radius: 1.5vh; font-size: 15px; }
+  #host.hidden { display: none; }
+  #host button { font-size: 16px; padding: 10px 16px; border-radius: 10px; border: 0; font-weight: 800; cursor: pointer; }
+  #host .go { background: #22c55e; color: #000; }
+  #host .rs { background: #444; color: #fff; }
+  #host select { font-size: 15px; padding: 8px; border-radius: 8px; background: #222; color: #fff; border: 1px solid #555; }
+  #hint { position: absolute; right: 1vw; bottom: .6vh; font-size: 12px; opacity: .35; z-index: 41; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="title">
+    <h1>🏁 АЙҚАЙ ЖАРЫСЫ</h1>
+    <div class="stat">Қатысушылар: <b id="pc">0</b></div>
+  </div>
+
+  <section id="lobby">
+    <div class="qrbox">
+      <img id="qr" src="/qr.svg" alt="QR">
+      <div class="qrurl" id="qrurl"></div>
+    </div>
+    <div>
+      <div class="steps">
+        <div><span class="n">1</span>QR кодты телефонмен сканерлеңіз</div>
+        <div><span class="n">2</span>«ҚАТЫСУ» батырмасын басып, микрофонға рұқсат беріңіз</div>
+        <div><span class="n">3</span>Белгі берілгенде — <b style="color:#ffd400">ҚАТТЫ АЙҚАЙЛАҢЫЗ!</b> 📣</div>
+      </div>
+      <div class="teamsLobby" id="teamsLobby"></div>
+    </div>
+  </section>
+
+  <section id="race">
+    <div id="lanes"></div>
+    <div id="side">
+      <h3>📣 Ең қатты айқайлағандар</h3>
+      <div id="tops"></div>
+      <div id="miniQr"><img src="/qr.svg" alt="QR">Әлі де қосылуға болады!</div>
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="cdo"><div id="cd">3</div></div>
+<div class="overlay" id="win">
+  <div>
+    <div class="w1">🏆 ЖЕҢІМПАЗ</div>
+    <div class="w2" id="winName"></div>
+    <div class="order" id="order"></div>
+    <div class="tops" id="winTops"></div>
+  </div>
+</div>
+<canvas id="confetti"></canvas>
+
+<div id="host">
+  <b>Жүргізуші:</b>
+  <label>Көлік саны
+    <select id="tc"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+  </label>
+  <label>Ұзақтығы
+    <select id="du"><option value="30">~30 с</option><option value="45" selected>~45 с</option><option value="60">~60 с</option><option value="90">~90 с</option></select>
+  </label>
+  <button class="go" id="start">▶ СТАРТ</button>
+  <button class="rs" id="reset">⟲ Лоббиге</button>
+  <button class="rs" id="fs">⛶ Толық экран</button>
+</div>
+<div id="hint">H — панельді жасыру/көрсету · Бос орын (Space) — старт · R — лоббиге</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const key = new URLSearchParams(location.search).get('key');
+  const socket = io({ auth: { role: 'screen', key }, transports: ['websocket', 'polling'] });
+  let S = null, clockSkew = 0, lanesBuilt = '', top = [];
+
+  fetch('/join-url').then(r => r.json()).then(j => { $('qrurl').textContent = j.url; });
+
+  socket.on('denied', () => document.body.innerHTML = '<h1 style="padding:40px">Қате кілт</h1>');
+  socket.on('phase', s => {
+    S = s; clockSkew = s.serverNow - Date.now();
+    $('tc').value = s.teamCount; $('du').value = String(s.duration);
+    view();
+  });
+  socket.on('tick', t => {
+    $('pc').textContent = t.online;
+    if (!S) return;
+    // Лобби: команда құрамы
+    if (S.phase === 'lobby') {
+      $('teamsLobby').innerHTML = S.teams.map((tm, i) =>
+        `<div class="tl" style="background:${tm.color}">${tm.name}: ${t.teams[i] ? t.teams[i].members || 0 : 0}</div>`).join('');
+    }
+    buildLanes();
+    const order = t.teams.map((x, i) => i).sort((a, b) => t.teams[b].pos - t.teams[a].pos);
+    t.teams.forEach((tm, i) => {
+      const lane = $('lane' + i); if (!lane) return;
+      const car = lane.querySelector('.car'); const pp = Math.min(100, tm.pos);
+      car.style.left = pp + '%'; car.style.transform = `translate(-${pp}%, -50%)`;
+      lane.querySelector('.vol i').style.width = Math.round(tm.avg) + '%';
+      lane.querySelector('.cnt').textContent = `${tm.members || 0} адам · дауыс ${Math.round(tm.avg)}`;
+      lane.querySelector('.place').textContent = (S.phase === 'race' || S.phase === 'finished') ? (order.indexOf(i) + 1) : '';
+    });
+  });
+  socket.on('top', list => { top = list; renderTops(); });
+
+  function carSvg(color) {
+    return `<svg viewBox="0 0 220 90" xmlns="http://www.w3.org/2000/svg">
+      <path d="M10 62 L14 44 Q18 36 30 34 L70 30 L98 12 Q104 8 114 8 L150 8 Q160 8 168 16 L184 32 L204 38 Q214 41 214 52 L214 62 Z" fill="${color}" stroke="#000" stroke-width="3"/>
+      <path d="M104 16 L146 16 Q154 16 160 22 L172 32 L92 32 Z" fill="#bfe8ff" stroke="#000" stroke-width="2"/>
+      <rect x="128" y="16" width="5" height="16" fill="#000"/>
+      <rect x="196" y="44" width="14" height="7" rx="3" fill="#fff59d"/>
+      <rect x="12" y="46" width="10" height="6" rx="2" fill="#ff4d4d"/>
+      <circle cx="56" cy="64" r="18" fill="#111" stroke="#666" stroke-width="4"/><circle cx="56" cy="64" r="7" fill="#aaa"/>
+      <circle cx="170" cy="64" r="18" fill="#111" stroke="#666" stroke-width="4"/><circle cx="170" cy="64" r="7" fill="#aaa"/>
+    </svg>`;
+  }
+  function buildLanes() {
+    if (!S) return;
+    const sig = S.teams.map(t => t.name).join('|');
+    if (sig === lanesBuilt) return;
+    lanesBuilt = sig;
+    $('lanes').innerHTML = S.teams.map((t, i) => `
+      <div class="lane" id="lane${i}" style="--c:${t.color}">
+        <div class="info"><div class="nm">${t.name}</div><div class="cnt"></div><div class="vol"><i></i></div></div>
+        <div class="track"><div class="finish"></div><div class="car">${carSvg(t.color)}</div></div>
+        <div class="place"></div>
+      </div>`).join('');
+  }
+  function renderTops() {
+    if (!S) return;
+    const html = top.map((p, i) => `<div class="top" style="--c:${(S.teams[p.team] || {}).color || '#888'}"><span>${i + 1}. ${esc(p.name || 'Қонақ')}</span><b>${p.score}</b></div>`).join('');
+    $('tops').innerHTML = html || '<div style="opacity:.6;font-size:2.2vh">Айқайлаңыз!</div>';
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+
+  function view() {
+    const p = S.phase;
+    buildLanes();
+    $('lobby').style.display = p === 'lobby' ? 'grid' : 'none';
+    $('race').style.display = p === 'lobby' ? 'none' : 'flex';
+    $('cdo').style.display = p === 'countdown' ? 'grid' : 'none';
+    $('win').style.display = p === 'finished' ? 'grid' : 'none';
+    if (p === 'lobby') { top = []; renderTops(); $('qr').src = '/qr.svg?' + Date.now(); }
+    if (p === 'finished') {
+      const w = S.teams[S.winner];
+      $('winName').textContent = w ? w.name : '';
+      $('winName').style.color = w ? w.color : '#fff';
+      $('order').innerHTML = S.finishOrder.map((id, i) => `<div style="color:${S.teams[id].color}">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${S.teams[id].name}</div>`).join('');
+      setTimeout(() => {
+        $('winTops').innerHTML = top.length ? '📣 Ең қатты айқайлаған: <b style="color:#ffd400">' + top.slice(0, 3).map(t => esc(t.name || 'Қонақ')).join(', ') + '</b>' : '';
+      }, 300);
+      confetti(w ? w.color : '#ffd400');
+    }
+  }
+
+  // Санақ
+  setInterval(() => {
+    if (S && S.phase === 'countdown') {
+      const left = Math.ceil((S.countdownEnd - (Date.now() + clockSkew)) / 1000);
+      $('cd').textContent = left > 0 ? left : 'АЙҚАЙЛА!';
+      $('cd').style.fontSize = left > 0 ? '45vh' : '18vh';
+    }
+  }, 80);
+
+  // Басқару
+  $('start').onclick = () => socket.emit('host:start');
+  $('reset').onclick = () => socket.emit('host:reset');
+  $('tc').onchange = () => socket.emit('host:config', { teamCount: +$('tc').value });
+  $('du').onchange = () => socket.emit('host:config', { duration: +$('du').value });
+  $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'SELECT') return;
+    if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') $('host').classList.toggle('hidden');
+    if (e.code === 'Space') { e.preventDefault(); socket.emit('host:start'); }
+    if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') socket.emit('host:reset');
+    if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') $('fs').click();
+  });
+
+  // Конфетти
+  function confetti(main) {
+    const c = $('confetti'), x = c.getContext('2d');
+    c.width = innerWidth; c.height = innerHeight;
+    const cols = [main, '#ffd400', '#ffffff', main, '#ff3b3b'];
+    const ps = Array.from({ length: 260 }, () => ({ x: Math.random() * c.width, y: -Math.random() * c.height, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, r: 4 + Math.random() * 7, a: Math.random() * 6, col: cols[(Math.random() * cols.length) | 0] }));
+    const end = Date.now() + 7000;
+    (function f() {
+      x.clearRect(0, 0, c.width, c.height);
+      if (Date.now() > end || !S || S.phase !== 'finished') return;
+      for (const p of ps) {
+        p.x += p.vx; p.y += p.vy; p.a += .1;
+        if (p.y > c.height) { p.y = -10; p.x = Math.random() * c.width; }
+        x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.col; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); x.restore();
+      }
+      requestAnimationFrame(f);
+    })();
+  }
+})();
+</script>
+</body>
+</html>
