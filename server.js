@@ -49,6 +49,7 @@ app.get('/qr.svg', async (req, res) => {
 });
 app.get('/join-url', (req, res) => res.json({ url: playerUrl(req) }));
 require('./kyz')(app, io, { HOST_KEY, PUBLIC_URL, MAX_PLAYERS }); // Қыз қуу ойыны: /kyz және /kyz-screen
+require('./vote')(app, io, { HOST_KEY, PUBLIC_URL }); // Дауыс беру: /vote және /vote-screen
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 function playerUrl(req) {
