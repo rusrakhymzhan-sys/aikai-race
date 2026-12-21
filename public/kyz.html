@@ -84,7 +84,7 @@
 
   let pid = localStorage.getItem('kyz_pid') || '';
   $('name').value = localStorage.getItem('aikai_name') || '';
-  const socket = io('/kyz', { auth: { role: 'player', pid }, transports: ['websocket', 'polling'] });
+  const socket = io('/kyz', { auth: { role: 'player', pid } });
   socket.on('pid', id => { pid = id; localStorage.setItem('kyz_pid', id); socket.auth.pid = id; });
   socket.on('full', () => { $('err').textContent = 'Кешіріңіз, орын толды.'; });
   socket.on('connect', () => { $('foot').textContent = ''; if (side >= 0) socket.emit('join', { side, name: $('name').value }); });
